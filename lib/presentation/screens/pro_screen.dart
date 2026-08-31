@@ -78,6 +78,12 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                 detail: 'Review and flatten PDFs beyond the free 2-page limit.',
               ),
               const _Benefit(
+                icon: Icons.emoji_emotions_outlined,
+                title: 'Heart & flower emoji masks',
+                detail:
+                    'Cover faces and private details with playful emoji stickers.',
+              ),
+              const _Benefit(
                 icon: Icons.collections_outlined,
                 title: 'Process up to 10 photos',
                 detail: 'Choose once and review each photo in order.',
@@ -92,6 +98,8 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                 title: 'Save or share together',
                 detail: 'Export selected safe copies as one batch.',
               ),
+              const SizedBox(height: 5),
+              const _OpenSourceSupportCard(),
               const SizedBox(height: 18),
               if (purchase.error != null)
                 _FeedbackCard(
@@ -342,6 +350,43 @@ class _Benefit extends StatelessWidget {
           ),
         ],
       ),
+    ),
+  );
+}
+
+class _OpenSourceSupportCard extends StatelessWidget {
+  const _OpenSourceSupportCard();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: mint.withValues(alpha: .65),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: forest.withValues(alpha: .18)),
+    ),
+    child: const Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.code_rounded, color: forest),
+        SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Support independent, open-source development',
+                style: TextStyle(fontWeight: FontWeight.w800, color: ink),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Your one-time Pro purchase supports indie development and helps keep PrivacyCam open source, private, and available to everyone.',
+                style: TextStyle(color: Color(0xFF52615D), height: 1.35),
+              ),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 }

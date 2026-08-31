@@ -55,7 +55,7 @@ void main() {
 
     expect(find.text('Zoom'), findsNothing);
     expect(find.text('Emoji'), findsOneWidget);
-    expect(find.text('Flowers'), findsOneWidget);
+    expect(find.text('Flowers'), findsNothing);
     expect(find.byIcon(Icons.pinch_rounded), findsOneWidget);
     var viewer = tester.widget<InteractiveViewer>(
       find.byType(InteractiveViewer),

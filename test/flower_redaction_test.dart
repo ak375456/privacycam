@@ -2,11 +2,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image/image.dart' as img;
 import 'package:privacycam/domain/models.dart';
+import 'package:privacycam/presentation/widgets/redaction_style_picker.dart';
 import 'package:privacycam/presentation/widgets/sticker_redaction.dart';
 import 'package:privacycam/services/export_service.dart';
+import 'package:privacycam/state/providers.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -74,6 +78,83 @@ void main() {
       ),
       findsNWidgets(2),
     );
+  });
+
+  testWidgets('heart and flower share one Emoji style section', (tester) async {
+    RedactionStyle? selected;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: RedactionStylePicker(
+              value: RedactionStyle.blackout,
+              onChanged: (value) => selected = value,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Emoji'), findsOneWidget);
+    expect(find.text('Flowers'), findsNothing);
+
+    await tester.tap(find.text('Emoji'));
+    await tester.pumpAndSettle();
+    expect(find.text('💛  Heart'), findsOneWidget);
+    expect(find.text('🌸  Flower'), findsOneWidget);
+
+    await tester.tap(find.text('🌸  Flower'));
+    await tester.pumpAndSettle();
+    expect(selected, RedactionStyle.flowers);
+    expect(find.text('Emoji'), findsOneWidget);
+    expect(find.text('Flowers'), findsNothing);
+  });
+
+  testWidgets('emoji styles open the Pro paywall before selection', (
+    tester,
+  ) async {
+    late final GoRouter router;
+    router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) => Scaffold(
+            body: RedactionStylePicker(
+              value: RedactionStyle.blackout,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/pro',
+          builder: (context, state) => Scaffold(
+            body: TextButton(
+              onPressed: () => context.pop(true),
+              child: const Text('Unlock test Pro'),
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [proAccessProvider.overrideWithValue(false)],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+
+    expect(find.text('Emoji · Pro'), findsOneWidget);
+    await tester.tap(find.text('Emoji · Pro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unlock test Pro'), findsOneWidget);
+
+    await tester.tap(find.text('Unlock test Pro'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose emoji'), findsOneWidget);
+    expect(find.text('💛  Heart'), findsOneWidget);
+    expect(find.text('🌸  Flower'), findsOneWidget);
   });
 
   test('sticker covers are flattened into exported images', () async {

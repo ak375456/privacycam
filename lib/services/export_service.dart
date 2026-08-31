@@ -7,6 +7,7 @@ import 'dart:ui' show Offset, Rect;
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/sticker_geometry.dart';
 import '../domain/models.dart';
 import 'image_io_service.dart';
 
@@ -284,7 +285,7 @@ class ExportService {
     if (_isSticker(stroke.style)) {
       final base = stroke.style == RedactionStyle.emoji
           ? img.ColorRgba8(255, 201, 40, 255)
-          : img.ColorRgba8(231, 84, 128, 255);
+          : img.ColorRgba8(255, 90, 31, 255);
       _drawStroke(image, stroke, base);
       final stickerSize = max(10, stroke.size.round());
       final step = max(1, (stroke.points.length / 24).ceil());
@@ -447,34 +448,24 @@ class ExportService {
   }
 
   void _drawHeart(img.Image image, int centerX, int centerY, int size) {
-    final color = img.ColorRgba8(255, 201, 40, 255);
-    final radius = max(2, (size * .24).round());
-    final topY = centerY - (size * .16).round();
-    final offset = (radius * .82).round();
-    img.drawCircle(
-      image,
-      x: centerX - offset,
-      y: topY,
-      radius: radius,
-      color: color,
-      antialias: true,
-    );
-    img.drawCircle(
-      image,
-      x: centerX + offset,
-      y: topY,
-      radius: radius,
-      color: color,
-      antialias: true,
-    );
+    final vertices = [
+      for (final point in heartStickerPoints(
+        Offset(centerX.toDouble(), centerY.toDouble()),
+        size.toDouble(),
+      ))
+        img.Point(point.dx.round(), point.dy.round()),
+    ];
     img.fillPolygon(
       image,
-      vertices: [
-        img.Point(centerX - (size * .44).round(), topY),
-        img.Point(centerX + (size * .44).round(), topY),
-        img.Point(centerX, centerY + (size * .44).round()),
-      ],
-      color: color,
+      vertices: vertices,
+      color: img.ColorRgba8(255, 201, 40, 255),
+    );
+    img.drawPolygon(
+      image,
+      vertices: vertices,
+      color: img.ColorRgba8(232, 169, 0, 255),
+      antialias: true,
+      thickness: max(1, size * .025),
     );
   }
 
@@ -486,34 +477,25 @@ class ExportService {
     required bool alternate,
   }) {
     final petal = alternate
-        ? img.ColorRgba8(141, 107, 196, 255)
-        : img.ColorRgba8(231, 84, 128, 255);
-    final leaf = img.ColorRgba8(22, 130, 102, 255);
-    final center = img.ColorRgba8(255, 200, 61, 255);
-    img.drawCircle(
-      image,
-      x: centerX + radius,
-      y: centerY + radius * 2,
-      radius: max(1, radius ~/ 2),
-      color: leaf,
-      antialias: true,
-    );
+        ? img.ColorRgba8(231, 84, 128, 255)
+        : img.ColorRgba8(255, 90, 31, 255);
+    final center = img.ColorRgba8(255, 228, 168, 255);
     for (var i = 0; i < 6; i++) {
       final angle = i * pi / 3;
-      img.drawCircle(
+      img.fillCircle(
         image,
         x: centerX + (cos(angle) * radius).round(),
         y: centerY + (sin(angle) * radius).round(),
-        radius: max(1, (radius * .82).round()),
+        radius: max(1, (radius * .88).round()),
         color: petal,
         antialias: true,
       );
     }
-    img.drawCircle(
+    img.fillCircle(
       image,
       x: centerX,
       y: centerY,
-      radius: max(1, (radius * .62).round()),
+      radius: max(1, (radius * .74).round()),
       color: center,
       antialias: true,
     );

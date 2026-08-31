@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../core/sticker_geometry.dart';
 import '../../domain/models.dart';
 
 /// Draws large sticker-style privacy masks similar to an emoji placed over a
@@ -43,42 +44,7 @@ class _StickerPainter extends CustomPainter {
   }
 
   void _drawHeart(Canvas canvas, Offset center, double size) {
-    final path = Path();
-    final top = center.dy - size * .35;
-    path.moveTo(center.dx, center.dy + size * .42);
-    path.cubicTo(
-      center.dx - size * .58,
-      center.dy + size * .08,
-      center.dx - size * .48,
-      top,
-      center.dx - size * .22,
-      top,
-    );
-    path.cubicTo(
-      center.dx - size * .07,
-      top,
-      center.dx,
-      top + size * .13,
-      center.dx,
-      top + size * .13,
-    );
-    path.cubicTo(
-      center.dx,
-      top + size * .13,
-      center.dx + size * .07,
-      top,
-      center.dx + size * .22,
-      top,
-    );
-    path.cubicTo(
-      center.dx + size * .48,
-      top,
-      center.dx + size * .58,
-      center.dy + size * .08,
-      center.dx,
-      center.dy + size * .42,
-    );
-    path.close();
+    final path = Path()..addPolygon(heartStickerPoints(center, size), true);
     canvas.drawShadow(path, Colors.black45, max(1, size * .035), false);
     canvas.drawPath(path, Paint()..color = const Color(0xFFFFC928));
     canvas.drawPath(
