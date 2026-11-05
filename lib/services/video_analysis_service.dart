@@ -62,7 +62,7 @@ class VideoAnalysisService {
     final codeStride = _strideFor(
       autoHideCategories.contains(RedactionCategory.qrCode) ||
               autoHideCategories.contains(RedactionCategory.barcode)
-          ? 450
+          ? 300
           : 1800,
       intervalMs,
     );
@@ -180,8 +180,11 @@ class VideoAnalysisService {
       (item.bounds.bottom / size.height).clamp(0, 1),
     );
     final safetyPadding = switch (item.category) {
-      RedactionCategory.qrCode => .18,
-      RedactionCategory.barcode => .14,
+      // ML Kit already returns the outside of the decoded symbol. A small
+      // margin protects its edge without covering the surrounding screen or
+      // document as the camera moves toward it.
+      RedactionCategory.qrCode => .06,
+      RedactionCategory.barcode => .06,
       RedactionCategory.numberPlate => .10,
       _ => 0.0,
     };
@@ -276,7 +279,7 @@ class _TrackBuilder {
             ? .12
             : detection.category == RedactionCategory.qrCode ||
                   detection.category == RedactionCategory.barcode
-            ? .10
+            ? .18
             : .24;
         if (score > bestScore && score >= minimumScore) {
           best = track;
@@ -312,12 +315,12 @@ class _TrackBuilder {
       var startMs = max(
         0,
         keyframes.first.timestampMs -
-            _edgePadding(track.category, keyframes.first.bounds),
+            _leadingPadding(track.category, keyframes.first.bounds),
       );
       var endMs = min(
         durationMs,
         keyframes.last.timestampMs +
-            _edgePadding(track.category, keyframes.last.bounds),
+            _trailingPadding(track.category, keyframes.last.bounds),
       );
       final boundaryWindow = _boundaryWindow(track.category);
       if (boundaryWindow > 0 && keyframes.first.timestampMs <= boundaryWindow) {
@@ -407,7 +410,10 @@ class _TrackBuilder {
   }
 
   int _boundaryWindow(RedactionCategory category) => switch (category) {
-    RedactionCategory.qrCode || RedactionCategory.barcode => 2600,
+    // Codes can enter a shot very quickly. Back-filling a late first
+    // detection used to paint its (often much larger) future bounds over up
+    // to 2.6 seconds of unrelated video.
+    RedactionCategory.qrCode || RedactionCategory.barcode => 0,
     RedactionCategory.numberPlate => 1800,
     RedactionCategory.face || RedactionCategory.person => 1600,
     RedactionCategory.address ||
@@ -421,7 +427,7 @@ class _TrackBuilder {
   int _exitGuardDuration(RedactionCategory category) => switch (category) {
     RedactionCategory.face => 1400,
     RedactionCategory.person => 1200,
-    RedactionCategory.qrCode || RedactionCategory.barcode => 1800,
+    RedactionCategory.qrCode || RedactionCategory.barcode => 450,
     RedactionCategory.numberPlate => 1500,
     RedactionCategory.address ||
     RedactionCategory.phone ||
@@ -432,6 +438,21 @@ class _TrackBuilder {
   };
 
   Rect _exitGuardBounds(Rect previous, Rect last, RedactionCategory category) {
+    if (category == RedactionCategory.qrCode ||
+        category == RedactionCategory.barcode) {
+      // A union of the final two code boxes becomes enormous during a fast
+      // push-in or pan. Hold a modestly padded final observation instead; code
+      // scans now run on every sampled frame, so this only bridges the short
+      // interval after the last successful decode.
+      final horizontal = max(last.width * .08, .008);
+      final vertical = max(last.height * .08, .008);
+      return Rect.fromLTRB(
+        (last.left - horizontal).clamp(0, 1),
+        (last.top - vertical).clamp(0, 1),
+        (last.right + horizontal).clamp(0, 1),
+        (last.bottom + vertical).clamp(0, 1),
+      );
+    }
     final union = previous.expandToInclude(last);
     final movement = last.center - previous.center;
     final categoryPadding = switch (category) {
@@ -489,15 +510,31 @@ class _TrackBuilder {
     }
     if (category == RedactionCategory.qrCode ||
         category == RedactionCategory.barcode) {
-      // Codes can change size extremely quickly as the camera approaches.
-      // Keep the same track through one missed scan instead of exposing the
-      // code between two short fragments.
-      return (sampleIntervalMs * stride * 2.45).round();
+      // Do not interpolate a code through a missed scan. Separate precise
+      // tracks with short overlapping edge guards are safer than joining two
+      // drastically different boxes into a page-sized moving mask.
+      return (sampleIntervalMs * stride * 1.55).round();
     }
     // Only join detections from adjacent checks for this category. A missed
     // check ends the track instead of drawing an effect through empty frames.
     return (sampleIntervalMs * stride * 1.28).round();
   }
+
+  int _leadingPadding(RedactionCategory category, Rect bounds) {
+    if (category == RedactionCategory.qrCode ||
+        category == RedactionCategory.barcode) {
+      // Video analysis is offline, so a successful decode can safely protect
+      // the preceding frames too. Cover two complete sampling intervals plus
+      // native frame-extraction tolerance. This catches a partially visible
+      // code before it becomes decodable while reusing only the first precise
+      // box, never a union with a later/larger observation.
+      return (sampleIntervalMs * 2 + 75).clamp(600, 1100);
+    }
+    return _edgePadding(category, bounds);
+  }
+
+  int _trailingPadding(RedactionCategory category, Rect bounds) =>
+      _edgePadding(category, bounds);
 
   int _edgePadding(RedactionCategory category, Rect bounds) {
     final stride = detectorStride[category] ?? 1;
@@ -509,7 +546,9 @@ class _TrackBuilder {
       RedactionCategory.numberPlate ||
       RedactionCategory.qrCode ||
       RedactionCategory.barcode =>
-        (sampleIntervalMs * stride * 1.35).round().clamp(700, 1800),
+        category == RedactionCategory.numberPlate
+            ? (sampleIntervalMs * stride * 1.35).round().clamp(700, 1800)
+            : (sampleIntervalMs * stride * .75).round().clamp(180, 450),
       RedactionCategory.person =>
         (sampleIntervalMs * stride * .95).round().clamp(650, 1400),
       _ => (sampleIntervalMs * stride * .4).round().clamp(240, 900),
@@ -531,7 +570,7 @@ class _TrackBuilder {
         ? .12
         : category == RedactionCategory.qrCode ||
               category == RedactionCategory.barcode
-        ? .08
+        ? .22
         : .25;
     if (areaRatio < minimumAreaRatio) {
       return false;
@@ -549,7 +588,7 @@ class _TrackBuilder {
             : iou >= .04 || normalizedDistance <= .9,
       RedactionCategory.person => iou >= .015 || normalizedDistance <= 1.35,
       RedactionCategory.qrCode ||
-      RedactionCategory.barcode => iou >= .015 || normalizedDistance <= 1.25,
+      RedactionCategory.barcode => iou >= .04 || normalizedDistance <= .85,
       RedactionCategory.numberPlate => iou >= .08 || normalizedDistance <= .75,
       _ => iou >= .04 || normalizedDistance <= .9,
     };

@@ -1,0 +1,8 @@
+{
+  "name": "privacycam-promo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reproducible PrivacyCam product film for Reddit",
+  "scripts": {"render": "node render-v2.cjs", "render:v1": "node render.cjs", "stills": "node render-v2.cjs --stills"},
+  "dependencies": {"@napi-rs/canvas": "0.1.100"}
+}

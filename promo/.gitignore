@@ -1,0 +1,10 @@
+node_modules/
+work/
+output/
+assets/*.png
+assets/*.mp4
+assets/*.jpg
+assets/*.woff2
+assets/*.ttf
+assets/*.json
+assets/*.webp

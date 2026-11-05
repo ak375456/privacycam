@@ -201,13 +201,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     try {
       final path = await ref.read(pdfServiceProvider).pickPdf();
       if (path == null || !mounted) return;
-      final inspection = await ref.read(pdfServiceProvider).inspect(path);
-      if (!mounted) return;
-      if (inspection.pageCount > pdfFreePageLimit &&
-          !ref.read(batchAccessProvider)) {
-        final unlocked = await context.push<bool>('/pro');
-        if (unlocked != true || !mounted) return;
-      }
       await ref.read(sessionProvider.notifier).clear();
       await ref.read(videoEditorProvider.notifier).clear();
       await ref.read(pdfSessionProvider.notifier).clear();

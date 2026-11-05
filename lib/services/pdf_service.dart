@@ -21,6 +21,61 @@ class PdfFeatureException implements Exception {
   String toString() => message;
 }
 
+class PdfPasswordRequiredException implements Exception {
+  const PdfPasswordRequiredException();
+
+  @override
+  String toString() => 'This PDF is password protected.';
+}
+
+class PdfPasswordIncorrectException implements Exception {
+  const PdfPasswordIncorrectException();
+
+  @override
+  String toString() => 'That password did not unlock this PDF.';
+}
+
+class PdfRenderSize {
+  const PdfRenderSize(this.width, this.height);
+
+  final int width;
+  final int height;
+}
+
+PdfRenderSize calculatePdfRenderSize(double widthPoints, double heightPoints) {
+  if (!widthPoints.isFinite ||
+      !heightPoints.isFinite ||
+      widthPoints <= 0 ||
+      heightPoints <= 0) {
+    throw const PdfFeatureException('This PDF contains an invalid page size.');
+  }
+
+  const preferredLongSide = 2400.0;
+  const maximumLongSide = 6400.0;
+  const minimumDetectorSide = 32.0;
+  final longestPointSide = max(widthPoints, heightPoints);
+  final scale = min(3.0, preferredLongSide / longestPointSide);
+  var width = max(1, (widthPoints * scale).round());
+  var height = max(1, (heightPoints * scale).round());
+
+  // ML Kit rejects images with a side shorter than 32 pixels. Preserve the
+  // page's aspect ratio while increasing unusually long, narrow pages when it
+  // can be done without creating an excessively large render.
+  final shortSide = min(width, height).toDouble();
+  final longSide = max(width, height).toDouble();
+  if (shortSide < minimumDetectorSide) {
+    final factor = min(
+      minimumDetectorSide / shortSide,
+      maximumLongSide / longSide,
+    );
+    if (factor > 1) {
+      width = max(1, (width * factor).ceil());
+      height = max(1, (height * factor).ceil());
+    }
+  }
+  return PdfRenderSize(width, height);
+}
+
 class PdfService {
   static const _pdfType = XTypeGroup(
     label: 'PDF documents',
@@ -34,17 +89,21 @@ class PdfService {
     return file?.path;
   }
 
-  Future<PdfInspection> inspect(String path) async {
+  Future<PdfInspection> inspect(String path, {String? password}) async {
     PdfDocument? document;
     try {
-      document = await PdfDocument.openFile(path);
+      document = await _openDocument(path, password: password);
       return PdfInspection(
         pageCount: document.pages.length,
         encrypted: document.isEncrypted,
       );
+    } on PdfPasswordRequiredException {
+      rethrow;
+    } on PdfPasswordIncorrectException {
+      rethrow;
     } catch (_) {
       throw const PdfFeatureException(
-        'This PDF could not be opened. Password-protected or damaged PDFs are not supported yet.',
+        'This PDF could not be opened. It may be damaged or use an unsupported PDF feature.',
       );
     } finally {
       await document?.dispose();
@@ -53,18 +112,14 @@ class PdfService {
 
   Future<List<PdfPageSession>> renderPages(
     String path, {
+    String? password,
     void Function(int page, int total)? onPage,
     bool Function()? shouldCancel,
   }) async {
     PdfDocument? document;
     final rendered = <PdfPageSession>[];
     try {
-      document = await PdfDocument.openFile(path);
-      if (document.isEncrypted) {
-        throw const PdfFeatureException(
-          'Remove the PDF password, then choose it again.',
-        );
-      }
+      document = await _openDocument(path, password: password);
       if (document.pages.isEmpty) {
         throw const PdfFeatureException('This PDF has no readable pages.');
       }
@@ -74,10 +129,9 @@ class PdfService {
         if (shouldCancel?.call() ?? false) break;
         onPage?.call(index + 1, document.pages.length);
         final page = await document.pages[index].ensureLoaded();
-        final largestPointSide = max(page.width, page.height);
-        final scale = (2400 / largestPointSide).clamp(.1, 3.0);
-        final width = max(1, (page.width * scale).round());
-        final height = max(1, (page.height * scale).round());
+        final renderSize = calculatePdfRenderSize(page.width, page.height);
+        final width = renderSize.width;
+        final height = renderSize.height;
         final pdfImage = await page.render(
           fullWidth: width.toDouble(),
           fullHeight: height.toDouble(),
@@ -121,12 +175,30 @@ class PdfService {
       return rendered;
     } on PdfFeatureException {
       rethrow;
+    } on PdfPasswordRequiredException {
+      rethrow;
+    } on PdfPasswordIncorrectException {
+      rethrow;
     } catch (_) {
       throw const PdfFeatureException(
         'The PDF pages could not be prepared. Try a smaller or repaired PDF.',
       );
     } finally {
       await document?.dispose();
+    }
+  }
+
+  Future<PdfDocument> _openDocument(String path, {String? password}) async {
+    try {
+      return await PdfDocument.openFile(
+        path,
+        passwordProvider: password == null
+            ? null
+            : createSimplePasswordProvider(password),
+      );
+    } on PdfPasswordException {
+      if (password == null) throw const PdfPasswordRequiredException();
+      throw const PdfPasswordIncorrectException();
     }
   }
 

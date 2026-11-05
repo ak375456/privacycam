@@ -53,6 +53,38 @@ class PdfReviewScreen extends ConsumerWidget {
               onSelected: (index) =>
                   ref.read(pdfSessionProvider.notifier).setCurrentPage(index),
             ),
+            if (document.scanWarnings.isNotEmpty)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF4D6),
+                  border: Border.all(color: const Color(0xFFE5A000)),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: Color(0xFF8A5700),
+                      size: 22,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Some automatic checks were unavailable. Review every page carefully and add masks manually where needed.',
+                        style: TextStyle(
+                          color: Color(0xFF5C3B00),
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
               child: Column(

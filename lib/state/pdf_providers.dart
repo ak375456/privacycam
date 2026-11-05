@@ -27,6 +27,7 @@ class PdfSessionController extends Notifier<PdfSession?> {
 
   Future<void> importAndScan(
     String path, {
+    String? password,
     required void Function(PdfScanProgress progress) onProgress,
     bool Function()? shouldCancel,
   }) async {
@@ -43,6 +44,7 @@ class PdfSessionController extends Notifier<PdfSession?> {
         .read(pdfServiceProvider)
         .renderPages(
           path,
+          password: password,
           shouldCancel: shouldCancel,
           onPage: (page, total) => onProgress(
             PdfScanProgress(
@@ -70,6 +72,7 @@ class PdfSessionController extends Notifier<PdfSession?> {
     final image = page.image;
     final size = Size(image.width.toDouble(), image.height.toDouble());
     final detector = ref.read(detectionProvider);
+    final warnings = <String>[];
     void stage(ScanStage value) => onProgress(
       PdfScanProgress(
         page: index + 1,
@@ -78,18 +81,68 @@ class PdfSessionController extends Notifier<PdfSession?> {
       ),
     );
 
+    Future<List<RedactionItem>> safelyDetect(
+      String label,
+      Future<List<RedactionItem>> Function() detect,
+    ) async {
+      try {
+        return await detect();
+      } catch (_) {
+        warnings.add('$label could not run on page ${index + 1}.');
+        return const [];
+      }
+    }
+
+    final detectorSizeSupported = image.width >= 32 && image.height >= 32;
+    final codeDetectorSizeSupported = image.width >= 128 && image.height >= 128;
+    if (!detectorSizeSupported) {
+      warnings.add(
+        'Automatic detection could not run on page ${index + 1} because its dimensions are unusually narrow.',
+      );
+    }
+
     stage(ScanStage.faces);
-    final faces = await detector.detectFaces(image.sourcePath, size);
+    final faces = detectorSizeSupported
+        ? await safelyDetect(
+            'Face detection',
+            () => detector.detectFaces(image.sourcePath, size),
+          )
+        : const <RedactionItem>[];
     stage(ScanStage.people);
-    final people = await detector.detectPeople(image.sourcePath, size);
+    final people = detectorSizeSupported
+        ? await safelyDetect(
+            'Person detection',
+            () => detector.detectPeople(image.sourcePath, size),
+          )
+        : const <RedactionItem>[];
     stage(ScanStage.text);
-    final text = await detector.detectText(image.sourcePath, size);
+    final text = detectorSizeSupported
+        ? await safelyDetect(
+            'Text detection',
+            () => detector.detectText(image.sourcePath, size),
+          )
+        : const <RedactionItem>[];
     stage(ScanStage.sensitiveInfo);
     await Future<void>.delayed(const Duration(milliseconds: 40));
     stage(ScanStage.numberPlates);
-    final plates = await detector.detectNumberPlates(image.sourcePath, size);
+    final plates = detectorSizeSupported
+        ? await safelyDetect(
+            'Number-plate detection',
+            () => detector.detectNumberPlates(image.sourcePath, size),
+          )
+        : const <RedactionItem>[];
     stage(ScanStage.codes);
-    final codes = await detector.detectCodes(image.sourcePath, size);
+    if (detectorSizeSupported && !codeDetectorSizeSupported) {
+      warnings.add(
+        'QR-code and barcode detection could not run on page ${index + 1} because its dimensions are unusually narrow.',
+      );
+    }
+    final codes = codeDetectorSizeSupported
+        ? await safelyDetect(
+            'QR-code and barcode detection',
+            () => detector.detectCodes(image.sourcePath, size),
+          )
+        : const <RedactionItem>[];
     final settings = ref.read(settingsProvider);
     final customTerms = state!.customTerms;
     final all = [...people, ...faces, ...text, ...plates, ...codes];
@@ -126,6 +179,7 @@ class PdfSessionController extends Notifier<PdfSession?> {
       ],
       currentPageIndex: index,
       customMatchIds: customIds,
+      scanWarnings: [...state!.scanWarnings, ...warnings],
     );
     stage(ScanStage.complete);
   }

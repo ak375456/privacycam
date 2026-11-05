@@ -6,7 +6,7 @@ const int privacyCamVideoFreeMaxDurationMs = 15 * 1000;
 const int privacyCamVideoMaxDurationMs = 60 * 1000;
 const int privacyCamVideoMaxBytes = 600 * 1024 * 1024;
 const int privacyCamVideoMaxExportTracks = 48;
-const int privacyCamVideoAnalysisVersion = 11;
+const int privacyCamVideoAnalysisVersion = 13;
 
 bool privacyCamVideoRequiresPro(int durationMs) =>
     durationMs > privacyCamVideoFreeMaxDurationMs;

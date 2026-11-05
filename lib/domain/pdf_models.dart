@@ -35,6 +35,7 @@ class PdfSession {
     this.currentPageIndex = 0,
     this.customTerms = const [],
     this.customMatchIds = const {},
+    this.scanWarnings = const [],
     this.status = PdfWorkStatus.idle,
     this.exportPath,
     this.flatteningVerified = false,
@@ -46,6 +47,7 @@ class PdfSession {
   final int currentPageIndex;
   final List<String> customTerms;
   final Set<String> customMatchIds;
+  final List<String> scanWarnings;
   final PdfWorkStatus status;
   final String? exportPath;
   final bool flatteningVerified;
@@ -69,6 +71,7 @@ class PdfSession {
     int? currentPageIndex,
     List<String>? customTerms,
     Set<String>? customMatchIds,
+    List<String>? scanWarnings,
     PdfWorkStatus? status,
     String? exportPath,
     bool? flatteningVerified,
@@ -80,6 +83,7 @@ class PdfSession {
     currentPageIndex: currentPageIndex ?? this.currentPageIndex,
     customTerms: customTerms ?? this.customTerms,
     customMatchIds: customMatchIds ?? this.customMatchIds,
+    scanWarnings: scanWarnings ?? this.scanWarnings,
     status: status ?? this.status,
     exportPath: clearExport ? null : exportPath ?? this.exportPath,
     flatteningVerified: flatteningVerified ?? this.flatteningVerified,
