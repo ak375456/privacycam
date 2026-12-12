@@ -75,7 +75,9 @@ void main() {
         'MaterialIcons',
       )..addFont(Future.value(ByteData.sublistView(icons)))).load();
     });
-    print('Fonts loaded');
+    debugPrintSynchronously('Fonts loaded');
+    // This widget test is run explicitly from the promo directory.
+    // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({'onboardingDone': true});
     final preferences = await SharedPreferences.getInstance();
 
@@ -159,10 +161,10 @@ void main() {
       }
       await Future<void>.delayed(const Duration(milliseconds: 30));
     });
-    print('Images decoded');
+    debugPrintSynchronously('Images decoded');
 
     Future<void> capture(String name, Widget screen) async {
-      print('Capturing $name');
+      debugPrintSynchronously('Capturing $name');
       final boundaryKey = GlobalKey();
       final theme = privacyCamTheme(TargetPlatform.android);
       await tester.pumpWidget(
