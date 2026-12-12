@@ -157,10 +157,18 @@ class _EditorState extends ConsumerState<EditorScreen> {
                                 fit: BoxFit.fill,
                               ),
                             ),
-                            for (final item in s.items.where((i) => i.selected))
-                              _redaction(g, item),
+                            for (final blackout in [false, true]) ...[
+                              for (final item in s.items)
+                                if (item.selected &&
+                                    (item.style == RedactionStyle.blackout) ==
+                                        blackout)
+                                  _redaction(g, item),
+                              for (final bs in s.strokes)
+                                if ((bs.style == RedactionStyle.blackout) ==
+                                    blackout)
+                                  _strokePaint(g, bs),
+                            ],
                             if (draftBounds != null) _draftRectangle(g),
-                            for (final bs in s.strokes) _strokePaint(g, bs),
                             if (stroke.isNotEmpty)
                               _strokePaint(
                                 g,
@@ -211,7 +219,7 @@ class _EditorState extends ConsumerState<EditorScreen> {
                   ),
                 ),
               ),
-              _styles(),
+              _styles(s),
               if (active != null && tool == EditorTool.select)
                 _selectedAreaControls(s),
               _tools(),
@@ -286,7 +294,7 @@ class _EditorState extends ConsumerState<EditorScreen> {
     }
   }
 
-  Widget _styles() => Container(
+  Widget _styles(ImageSession session) => Container(
     color: Colors.white,
     padding: const EdgeInsets.symmetric(vertical: 7),
     child: Column(
@@ -303,7 +311,13 @@ class _EditorState extends ConsumerState<EditorScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: RedactionStylePicker(
-                  value: style,
+                  value: tool == EditorTool.select
+                      ? session.items
+                                .where((item) => item.id == active)
+                                .firstOrNull
+                                ?.style ??
+                            session.uniformMaskStyle
+                      : style,
                   onChanged: (value) {
                     setState(() => style = value);
                     final selectedId = active;

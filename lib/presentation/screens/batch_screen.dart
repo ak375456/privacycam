@@ -140,7 +140,7 @@ class _BatchScreenState extends ConsumerState<BatchScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        '${batch.items.length} photos',
+                        '${batch.items.length} ${batch.items.length == 1 ? 'photo' : 'photos'}',
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 6),
@@ -209,75 +209,82 @@ class _BatchScreenState extends ConsumerState<BatchScreen> {
                     ),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: Color(0xFFE0E6E2))),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${batch.selectedSafeCount} safe ${batch.selectedSafeCount == 1 ? 'copy' : 'copies'} selected',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
+                if (batch.safeCount > 0)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(top: BorderSide(color: Color(0xFFE0E6E2))),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${batch.selectedSafeCount} safe ${batch.selectedSafeCount == 1 ? 'copy' : 'copies'} selected',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                          ),
-                          AdaptiveButton(
-                            style: AdaptiveButtonStyle.plain,
-                            onPressed: busy || batch.safeCount == 0
-                                ? null
-                                : () => ref
-                                      .read(sessionProvider.notifier)
-                                      .setAllSafeSelected(
-                                        batch.selectedSafeCount !=
-                                            batch.safeCount,
-                                      ),
-                            child: Text(
-                              batch.selectedSafeCount == batch.safeCount
-                                  ? 'Select none'
-                                  : 'Select all',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 9),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: AdaptiveButton(
-                              onPressed: busy || batch.selectedSafeCount == 0
+                            AdaptiveButton(
+                              style: AdaptiveButtonStyle.plain,
+                              onPressed: busy || batch.safeCount == 0
                                   ? null
-                                  : _saveSelected,
-                              icon: const Icon(Icons.download_outlined),
-                              child: const Text('Save selected'),
+                                  : () => ref
+                                        .read(sessionProvider.notifier)
+                                        .setAllSafeSelected(
+                                          batch.selectedSafeCount !=
+                                              batch.safeCount,
+                                        ),
+                              child: Text(
+                                batch.selectedSafeCount == batch.safeCount
+                                    ? 'Select none'
+                                    : 'Select all',
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: AdaptiveButton(
-                              style: AdaptiveButtonStyle.secondary,
-                              onPressed: busy || batch.selectedSafeCount == 0
-                                  ? null
-                                  : _shareSelected,
-                              icon: const Icon(Icons.share_outlined),
-                              child: const Text('Share'),
+                          ],
+                        ),
+                        const SizedBox(height: 9),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AdaptiveButton(
+                                onPressed: busy || batch.selectedSafeCount == 0
+                                    ? null
+                                    : _saveSelected,
+                                icon: const Icon(Icons.download_outlined),
+                                child: const Text('Save selected'),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      AdaptiveButton(
-                        style: AdaptiveButtonStyle.plain,
-                        onPressed: busy ? null : _discardBatch,
-                        child: const Text('Discard batch and start over'),
-                      ),
-                    ],
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: AdaptiveButton(
+                                style: AdaptiveButtonStyle.secondary,
+                                onPressed: busy || batch.selectedSafeCount == 0
+                                    ? null
+                                    : _shareSelected,
+                                icon: const Icon(Icons.share_outlined),
+                                child: const Text('Share'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        AdaptiveButton(
+                          style: AdaptiveButtonStyle.plain,
+                          onPressed: busy ? null : _discardBatch,
+                          child: const Text('Discard batch and start over'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  AdaptiveButton(
+                    style: AdaptiveButtonStyle.plain,
+                    onPressed: busy ? null : _discardBatch,
+                    child: const Text('Discard batch and start over'),
                   ),
-                ),
               ],
             ),
             if (busy)
@@ -515,9 +522,9 @@ class _BatchItemCard extends StatelessWidget {
                     if (item.error != null) ...[
                       const SizedBox(height: 4),
                       Text(
-                        item.error!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        item.error!.contains('Exception')
+                            ? 'This photo could not be prepared. Retry or choose another photo.'
+                            : item.error!,
                         style: const TextStyle(
                           color: Colors.redAccent,
                           fontSize: 12,

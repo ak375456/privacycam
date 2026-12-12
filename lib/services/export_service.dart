@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/sticker_geometry.dart';
 import '../domain/models.dart';
+import '../domain/photo_filename.dart';
 import 'image_io_service.dart';
 
 class ExportService {
@@ -56,17 +57,41 @@ class ExportService {
 
   Future<ImageSession> export(
     ImageSession session,
-    ExportSettings settings,
-  ) async {
+    ExportSettings settings, {
+    String filenamePattern = PhotoFilename.defaultPattern,
+    int number = 1,
+    DateTime? exportTime,
+  }) async {
+    File? output;
+    var verified = false;
     try {
       final png =
           settings.format == 'png' ||
           (settings.format == 'source' &&
               session.sourcePath.toLowerCase().endsWith('.png'));
-      final directory = await getTemporaryDirectory();
-      final path =
-          '${directory.path}/PrivacyCam_safe_${DateTime.now().millisecondsSinceEpoch}.${png ? 'png' : 'jpg'}';
-      final verified = await Isolate.run(
+      final extension = png ? 'png' : 'jpg';
+      final pattern = PhotoFilename.validate(filenamePattern) == null
+          ? filenamePattern.trim()
+          : PhotoFilename.defaultPattern;
+      final sequence = pattern.contains('{number}') ? number : 1;
+      final filenameKey =
+          '$sequence:${settings.blurStrength}:${settings.pixelSize}:$pattern';
+      final existing = session.exportPath;
+      if (session.metadataRemoved &&
+          session.exportFilenameKey == filenameKey &&
+          existing != null &&
+          existing.endsWith('.$extension') &&
+          await File(existing).exists()) {
+        return session;
+      }
+      final stem = PhotoFilename.stem(
+        pattern,
+        exportTime ?? DateTime.now(),
+        number: sequence,
+      );
+      output = await _reserveOutput(stem, extension);
+      final path = output.path;
+      verified = await Isolate.run(
         () => ExportService()._render(session, settings, path, png),
       );
       if (!verified) {
@@ -74,7 +99,11 @@ class ExportService {
           'Metadata removal could not be verified. Export was stopped.',
         );
       }
-      return session.copyWith(exportPath: path, metadataRemoved: true);
+      return session.copyWith(
+        exportPath: path,
+        exportFilenameKey: filenameKey,
+        metadataRemoved: true,
+      );
     } on ImageIoException {
       rethrow;
     } catch (error, stackTrace) {
@@ -87,6 +116,32 @@ class ExportService {
       throw const ImageIoException(
         'The privacy-safe copy could not be created. Try again or reduce the blur strength.',
       );
+    } finally {
+      if (output != null && !verified) {
+        try {
+          await output.delete();
+        } on FileSystemException catch (error) {
+          developer.log('Could not delete failed export.', error: error);
+        }
+      }
+    }
+  }
+
+  Future<File> _reserveOutput(String stem, String extension) async {
+    final temp = await getTemporaryDirectory();
+    final directory = await Directory(
+      '${temp.path}/privacycam_exports',
+    ).create(recursive: true);
+    for (var attempt = 1; ; attempt++) {
+      final suffix = attempt == 1
+          ? ''
+          : '_${attempt.toString().padLeft(2, '0')}';
+      final file = File('${directory.path}/$stem$suffix.$extension');
+      try {
+        return await file.create(exclusive: true);
+      } on PathExistsException {
+        continue;
+      }
     }
   }
 
@@ -140,11 +195,19 @@ class ExportService {
     }
 
     var output = decoded;
-    for (final item in items.where((e) => e.selected)) {
-      output = _applyRect(output, item, settings, renderScale);
-    }
-    for (final stroke in strokes) {
-      output = _applyStroke(output, stroke, settings, renderScale);
+    // Blackout takes precedence anywhere effects overlap.
+    for (final blackout in [false, true]) {
+      for (final item in items) {
+        if (item.selected &&
+            (item.style == RedactionStyle.blackout) == blackout) {
+          output = _applyRect(output, item, settings, renderScale);
+        }
+      }
+      for (final stroke in strokes) {
+        if ((stroke.style == RedactionStyle.blackout) == blackout) {
+          output = _applyStroke(output, stroke, settings, renderScale);
+        }
+      }
     }
     output.exif.clear();
     output.iccProfile = null;
@@ -177,8 +240,8 @@ class ExportService {
   ) {
     final x = item.bounds.left.floor().clamp(0, image.width - 1);
     final y = item.bounds.top.floor().clamp(0, image.height - 1);
-    final w = item.bounds.width.ceil().clamp(1, image.width - x);
-    final h = item.bounds.height.ceil().clamp(1, image.height - y);
+    final w = (item.bounds.right.ceil() - x).clamp(1, image.width - x);
+    final h = (item.bounds.bottom.ceil() - y).clamp(1, image.height - y);
     if (_isSticker(item.style)) {
       _drawStickerCover(
         image,

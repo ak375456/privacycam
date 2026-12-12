@@ -57,7 +57,7 @@ void main() {
     expect(exported, hasLength(2));
     expect(
       exported.map((track) => track['category']),
-      containsAll(<String>['person', 'face']),
+      orderedEquals(<String>['face', 'person']),
     );
     final body = exported.singleWhere(
       (track) => track['category'] == RedactionCategory.person.name,

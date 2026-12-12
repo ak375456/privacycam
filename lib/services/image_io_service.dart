@@ -96,10 +96,10 @@ class ImageIoService {
   }
 
   Future<void> saveToGallery(String path) async {
-    final bytes = await File(path).readAsBytes();
-    final result = await SaverGallery.saveImage(
-      bytes,
-      fileName: 'PrivacyCam_${DateTime.now().millisecondsSinceEpoch}',
+    final file = File(path);
+    final result = await SaverGallery.saveFile(
+      filePath: Platform.isIOS ? file.uri.toString() : file.path,
+      fileName: file.uri.pathSegments.last,
       skipIfExists: false,
     );
     if (!result.isSuccess) {

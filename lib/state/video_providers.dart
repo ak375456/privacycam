@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui';
@@ -218,11 +219,19 @@ class VideoEditorController extends Notifier<VideoEditorState> {
         clearError: true,
       );
       await _persist();
-    } catch (error) {
+    } catch (error, stackTrace) {
       if (_cancelled) return;
+      developer.log(
+        'Automatic video review failed.',
+        name: 'PrivacyCam.Video',
+        error: error,
+        stackTrace: stackTrace,
+      );
       state = state.copyWith(
         stage: VideoWorkStage.failed,
-        error: error.toString(),
+        error: error is VideoServiceException
+            ? error.message
+            : 'Automatic checks couldn’t finish. Your video is still here. Try again.',
       );
     }
   }

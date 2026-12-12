@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
@@ -10,6 +14,7 @@ import 'package:share_handler/share_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/models.dart';
+import '../domain/photo_filename.dart';
 import '../services/detection_service.dart';
 import '../services/export_service.dart';
 import '../services/image_io_service.dart';
@@ -41,6 +46,7 @@ class AppSettings {
     required this.pixelSize,
     required this.format,
     required this.keepTemporary,
+    this.photoFilenamePattern = PhotoFilename.defaultPattern,
   });
   final bool onboardingDone;
   final Set<RedactionCategory> autoHideCategories;
@@ -51,6 +57,7 @@ class AppSettings {
   final double pixelSize;
   final String format;
   final bool keepTemporary;
+  final String photoFilenamePattern;
   AppSettings copyWith({
     bool? onboardingDone,
     Set<RedactionCategory>? autoHideCategories,
@@ -61,6 +68,7 @@ class AppSettings {
     double? pixelSize,
     String? format,
     bool? keepTemporary,
+    String? photoFilenamePattern,
   }) => AppSettings(
     onboardingDone: onboardingDone ?? this.onboardingDone,
     autoHideCategories: Set.unmodifiable(
@@ -73,6 +81,7 @@ class AppSettings {
     pixelSize: pixelSize ?? this.pixelSize,
     format: format ?? this.format,
     keepTemporary: keepTemporary ?? this.keepTemporary,
+    photoFilenamePattern: photoFilenamePattern ?? this.photoFilenamePattern,
   );
 }
 
@@ -83,6 +92,7 @@ class SettingsController extends Notifier<AppSettings> {
   AppSettings build() {
     final savedBlur = _prefs.getDouble('blurStrength') ?? 18;
     final savedPixels = _prefs.getDouble('pixelSize') ?? 14;
+    final filenamePattern = _prefs.getString('photoFilenamePattern') ?? '';
     final blurStrength = _normalizeBlur(savedBlur);
     final pixelSize = _normalizePixels(savedPixels);
     if (savedBlur != blurStrength) {
@@ -107,6 +117,9 @@ class SettingsController extends Notifier<AppSettings> {
       pixelSize: pixelSize,
       format: _prefs.getString('format') ?? 'source',
       keepTemporary: _prefs.getBool('keepTemporary') ?? false,
+      photoFilenamePattern: PhotoFilename.validate(filenamePattern) == null
+          ? filenamePattern.trim()
+          : PhotoFilename.defaultPattern,
     );
   }
 
@@ -114,6 +127,7 @@ class SettingsController extends Notifier<AppSettings> {
     final normalized = value.copyWith(
       blurStrength: _normalizeBlur(value.blurStrength),
       pixelSize: _normalizePixels(value.pixelSize),
+      photoFilenamePattern: state.photoFilenamePattern,
     );
     state = normalized;
     await Future.wait([
@@ -131,6 +145,15 @@ class SettingsController extends Notifier<AppSettings> {
       _prefs.setString('format', normalized.format),
       _prefs.setBool('keepTemporary', normalized.keepTemporary),
     ]);
+  }
+
+  Future<void> setPhotoFilenamePattern(String pattern) async {
+    final error = PhotoFilename.validate(pattern);
+    if (error != null) throw ArgumentError(error);
+    final trimmed = pattern.trim();
+    final saved = await _prefs.setString('photoFilenamePattern', trimmed);
+    if (!saved) throw StateError('The filename pattern could not be saved.');
+    state = state.copyWith(photoFilenamePattern: trimmed);
   }
 
   void setBlurStrength(double value) {
@@ -788,10 +811,18 @@ class SessionController extends Notifier<ImageSession?> {
         }
         await scan(onStage ?? (_) {});
         if (shouldCancel?.call() ?? false) break;
-      } catch (error) {
+      } catch (error, stackTrace) {
+        developer.log(
+          'Photo preparation failed.',
+          name: 'PrivacyCam.Photo',
+          error: error,
+          stackTrace: stackTrace,
+        );
         _batch[index] = _batch[index].copyWith(
           status: BatchItemStatus.failed,
-          error: error.toString(),
+          error: error is ImageIoException
+              ? error.message
+              : 'This photo could not be prepared. Retry or choose another photo.',
         );
         state = _batch[index].session;
         _notifyBatch();
@@ -914,6 +945,15 @@ class SessionController extends Notifier<ImageSession?> {
           for (final i in s.items)
             if (i.selected) i.copyWith(style: style) else i,
         ],
+        strokes: [
+          for (final stroke in s.strokes)
+            BrushStroke(
+              id: stroke.id,
+              points: stroke.points,
+              size: stroke.size,
+              style: style,
+            ),
+        ],
       ),
     );
   }
@@ -1016,21 +1056,62 @@ class SessionController extends Notifier<ImageSession?> {
     final s = state!;
     final size = Size(s.width.toDouble(), s.height.toDouble());
     final service = ref.read(detectionProvider);
+    final warnings = <String>[];
+    Future<List<RedactionItem>> runCheck(
+      String label,
+      Future<List<RedactionItem>> Function() detect, {
+      int minimumSide = 32,
+    }) async {
+      if (s.width < minimumSide || s.height < minimumSide) {
+        warnings.add('$label needs a larger photo.');
+        return const [];
+      }
+      try {
+        return await detect();
+      } catch (error, stackTrace) {
+        developer.log(
+          '$label failed for a ${s.width}×${s.height} photo.',
+          name: 'PrivacyCam.Photo',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        warnings.add('$label could not run.');
+        return const [];
+      }
+    }
+
     onStage(ScanStage.faces);
-    final faces = await service.detectFaces(s.sourcePath, size);
+    final faces = await runCheck(
+      'Face detection',
+      () => service.detectFaces(s.sourcePath, size),
+    );
     onStage(ScanStage.people);
-    final people = await service.detectPeople(s.sourcePath, size);
+    final people = await runCheck(
+      'Person detection',
+      () => service.detectPeople(s.sourcePath, size),
+    );
     onStage(ScanStage.text);
-    final text = await service.detectText(s.sourcePath, size);
+    final text = await runCheck(
+      'Text detection',
+      () => service.detectText(s.sourcePath, size),
+    );
     onStage(ScanStage.sensitiveInfo);
     await Future<void>.delayed(const Duration(milliseconds: 80));
     onStage(ScanStage.numberPlates);
-    final numberPlates = await service.detectNumberPlates(s.sourcePath, size);
+    final numberPlates = await runCheck(
+      'Number-plate detection',
+      () => service.detectNumberPlates(s.sourcePath, size),
+    );
     onStage(ScanStage.codes);
-    final codes = await service.detectCodes(s.sourcePath, size);
+    final codes = await runCheck(
+      'QR and barcode detection',
+      () => service.detectCodes(s.sourcePath, size),
+      minimumSide: 128,
+    );
     final settings = ref.read(settingsProvider);
     _syncActive(
       s.copyWith(
+        scanWarnings: warnings,
         items: [
           // People are placed below faces so a face remains easy to tap when
           // the two automatic regions overlap.
@@ -1073,6 +1154,7 @@ class SessionController extends Notifier<ImageSession?> {
             pixelSize: settings.pixelSize,
             format: settings.format,
           ),
+          filenamePattern: settings.photoFilenamePattern,
         );
     final previousStatus = _activeIndex >= 0 && _activeIndex < _batch.length
         ? _batch[_activeIndex].status
@@ -1223,25 +1305,33 @@ class SessionController extends Notifier<ImageSession?> {
           index,
     ];
     final settings = ref.read(settingsProvider);
+    final exportTime = DateTime.now();
+    final exporter = ref.read(exportProvider);
+    final io = ref.read(imageIoProvider);
     final paths = <String>[];
     for (var position = 0; position < selected.length; position++) {
       final index = selected[position];
       onProgress?.call(position + 1, selected.length);
-      var session = _batch[index].session!;
-      if (session.exportPath == null) {
-        session = await ref
-            .read(exportProvider)
-            .export(
-              session,
-              ExportSettings(
-                blurStrength: settings.blurStrength,
-                pixelSize: settings.pixelSize,
-                format: settings.format,
-              ),
-            );
+      final previous = _batch[index].session!;
+      final session = await exporter.export(
+        previous,
+        ExportSettings(
+          blurStrength: settings.blurStrength,
+          pixelSize: settings.pixelSize,
+          format: settings.format,
+        ),
+        filenamePattern: settings.photoFilenamePattern,
+        number: position + 1,
+        exportTime: exportTime,
+      );
+      if (session != previous) {
         _batch[index] = _batch[index].copyWith(session: session);
         if (index == _activeIndex) state = session;
         _notifyBatch();
+        if (!settings.keepTemporary &&
+            previous.exportPath != session.exportPath) {
+          await io.deleteWorkingFile(previous.exportPath);
+        }
       }
       if (session.exportPath != null) paths.add(session.exportPath!);
     }
@@ -1295,8 +1385,60 @@ final batchProvider = Provider<BatchSnapshot>((ref) {
   return ref.read(sessionProvider.notifier).batchSnapshot;
 });
 
-final incomingShareProvider = StreamProvider<SharedMedia>((ref) async* {
+typedef IncomingShare = ({List<SharedAttachment> files, bool fromShortcut});
+
+final incomingShareProvider = StreamProvider<IncomingShare>((ref) {
+  if (defaultTargetPlatform != TargetPlatform.iOS) {
+    return _pluginShares().map(
+      (media) => (
+        files: media.attachments?.whereType<SharedAttachment>().toList() ?? [],
+        fromShortcut: false,
+      ),
+    );
+  }
+  const channel = MethodChannel('app.privacycam/incoming_share');
+  final resumes = StreamController<void>();
+  final listener = AppLifecycleListener(onResume: () => resumes.add(null));
+  channel.setMethodCallHandler((call) async {
+    if (call.method == 'shortcutReady') resumes.add(null);
+  });
+  ref.onDispose(() {
+    listener.dispose();
+    channel.setMethodCallHandler(null);
+    unawaited(resumes.close());
+  });
+  if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+    resumes.add(null);
+  }
+  return resumes.stream
+      .asyncMap((_) async {
+        final share = await channel.invokeMapMethod<String, Object?>(
+          'takePendingShare',
+        );
+        final paths = (share?['paths'] as List?)?.cast<String>() ?? const [];
+        return (
+          fromShortcut: share?['fromShortcut'] == true,
+          files: [
+            for (final path in paths)
+              SharedAttachment(
+                path: path,
+                type: switch (share?['kind']) {
+                  'video' => SharedAttachmentType.video,
+                  'pdf' => SharedAttachmentType.file,
+                  _ =>
+                    path.toLowerCase().endsWith('.pdf')
+                        ? SharedAttachmentType.file
+                        : SharedAttachmentType.image,
+                },
+              ),
+          ],
+        );
+      })
+      .where((share) => share.files.isNotEmpty);
+});
+
+Stream<SharedMedia> _pluginShares() async* {
   final initial = await ShareHandler.instance.getInitialSharedMedia();
   if (initial != null) yield initial;
   yield* ShareHandler.instance.sharedMediaStream;
-});
+}

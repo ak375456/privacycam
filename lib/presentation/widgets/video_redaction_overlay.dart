@@ -77,7 +77,11 @@ class VideoRedactionOverlay extends StatelessWidget {
     };
     // Keep focus borders visible among tracks in the same category without
     // allowing a selected full-body effect to cover a face effect.
-    return categoryLayer + (track.id == selectedTrackId ? 1 : 0);
+    final blackoutLayer =
+        track.selected && track.style == RedactionStyle.blackout ? 100 : 0;
+    return blackoutLayer +
+        categoryLayer +
+        (track.id == selectedTrackId ? 1 : 0);
   }
 }
 

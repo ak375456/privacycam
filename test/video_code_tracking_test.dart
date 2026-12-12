@@ -1,11 +1,14 @@
-import 'dart:ui';
-
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:privacycam/domain/models.dart';
 import 'package:privacycam/domain/video_models.dart';
 import 'package:privacycam/services/detection_service.dart';
 import 'package:privacycam/services/video_analysis_service.dart';
 import 'package:privacycam/services/video_service.dart';
+import 'package:privacycam/state/providers.dart';
+import 'package:privacycam/state/video_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeVideoService extends VideoService {
   @override
@@ -32,6 +35,7 @@ class _FakeDetectionService extends DetectionService {
 
   final Map<int, Rect> codeBoundsByTimestamp;
   final List<int> codeScanTimestamps = [];
+  bool failFaceDetection = false;
 
   int _timestamp(String path) =>
       int.parse(RegExp(r'frame_(\d+)').firstMatch(path)!.group(1)!);
@@ -42,7 +46,15 @@ class _FakeDetectionService extends DetectionService {
     Size size, {
     required bool verificationPass,
     required bool recoverEdges,
-  }) async => const [];
+  }) async {
+    if (failFaceDetection) {
+      throw PlatformException(
+        code: 'error',
+        message: 'java.lang.NullPointerException',
+      );
+    }
+    return const [];
+  }
 
   @override
   Future<List<RedactionItem>> detectPeople(String path, Size size) async =>
@@ -95,6 +107,50 @@ Future<List<VideoRedactionTrack>> _analyze(_FakeDetectionService detector) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('a detector error keeps the recording available for retry', () async {
+    SharedPreferences.setMockInitialValues({
+      'autoHideCategories': ['face'],
+      'autoHideAddressIntroducedV1': true,
+    });
+    final preferences = await SharedPreferences.getInstance();
+    const channel = MethodChannel('app.privacycam/video');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'inspectVideo');
+      return {'durationMs': 5000, 'width': 800, 'height': 800};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final detector = _FakeDetectionService({})..failFaceDetection = true;
+    final video = _FakeVideoService();
+    addTearDown(video.dispose);
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        detectionProvider.overrideWithValue(detector),
+        videoServiceProvider.overrideWithValue(video),
+      ],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(videoEditorProvider.notifier);
+    const path = '/tmp/recording.mp4';
+    await controller.importPath(path);
+    await controller.scan();
+
+    final failed = container.read(videoEditorProvider);
+    expect(failed.stage, VideoWorkStage.failed);
+    expect(failed.session?.sourcePath, path);
+    expect(failed.error, contains('Your video is still here'));
+    expect(failed.error, isNot(contains('NullPointerException')));
+
+    detector.failFaceDetection = false;
+    await controller.scan();
+    final retried = container.read(videoEditorProvider);
+    expect(retried.session?.sourcePath, path);
+    expect(retried.stage, VideoWorkStage.ready);
+    expect(retried.error, isNull);
+  });
 
   test(
     'QR masks cover pre-decode frames and keep a tight exit guard',

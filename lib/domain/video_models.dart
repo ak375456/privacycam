@@ -542,6 +542,7 @@ class VideoSession {
 
   List<Map<String, Object?>> exportTracks() {
     final exported = <Map<String, Object?>>[];
+    final blackouts = <Map<String, Object?>>[];
     var outputOffset = 0;
     for (final kept in resolvedEditPlan.keptRanges(durationMs)) {
       for (final track in tracks.where((item) => item.selected)) {
@@ -589,11 +590,13 @@ class VideoSession {
                 ),
           ],
         );
-        exported.add(mapped.toJson());
+        (track.style == RedactionStyle.blackout ? blackouts : exported).add(
+          mapped.toJson(),
+        );
       }
       outputOffset += kept.durationMs;
     }
-    return exported;
+    return [...exported, ...blackouts];
   }
 
   List<Map<String, Object?>> exportEditRanges() => [

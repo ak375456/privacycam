@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/app_links.dart';
 import '../../core/theme.dart';
 import '../../domain/models.dart';
+import '../../domain/photo_filename.dart';
 import '../../state/providers.dart';
 import '../widgets/adaptive_ui.dart';
+import 'photo_filename_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -131,6 +133,18 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                   const Divider(height: 32),
                 ],
+                Text(
+                  'Export defaults',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('File name'),
+                  subtitle: Text(_filenameLabel(s)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _openFilenameSettings(context),
+                ),
+                const Divider(height: 32),
                 Text(
                   'Hide automatically',
                   style: Theme.of(context).textTheme.titleLarge,
@@ -362,6 +376,17 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
         CupertinoListSection.insetGrouped(
+          header: const Text('EXPORT DEFAULTS'),
+          children: [
+            CupertinoListTile(
+              title: const Text('File name'),
+              subtitle: Text(_filenameLabel(settings)),
+              trailing: const CupertinoListTileChevron(),
+              onTap: () => _openFilenameSettings(context),
+            ),
+          ],
+        ),
+        CupertinoListSection.insetGrouped(
           header: const Text('HIDE AUTOMATICALLY'),
           footer: const Text(
             'Enabled details are marked “Will hide” after scanning. You can still change individual areas during review.',
@@ -549,6 +574,18 @@ class SettingsScreen extends ConsumerWidget {
           AdaptiveAction(label: _styleLabel(style), value: style),
     ],
   );
+
+  String _filenameLabel(AppSettings settings) =>
+      settings.photoFilenamePattern == PhotoFilename.defaultPattern
+      ? 'Default name for photos'
+      : 'Custom name for photos';
+
+  void _openFilenameSettings(BuildContext context) {
+    final route = usesCupertinoUi(context)
+        ? CupertinoPageRoute<void>(builder: (_) => const PhotoFilenameScreen())
+        : MaterialPageRoute<void>(builder: (_) => const PhotoFilenameScreen());
+    Navigator.of(context).push(route);
+  }
 
   Future<String?> _chooseFormat(BuildContext context, String current) =>
       showAdaptiveActionSheet<String>(

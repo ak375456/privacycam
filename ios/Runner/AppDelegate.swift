@@ -2,9 +2,12 @@ import AVFoundation
 import CoreImage
 import Flutter
 import UIKit
+import UniformTypeIdentifiers
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var shortcutImportObserver: NSObjectProtocol?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -15,10 +18,76 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "PrivacyCamIncomingShare"
+    ) {
+      let channel = FlutterMethodChannel(
+        name: "app.privacycam/incoming_share",
+        binaryMessenger: registrar.messenger()
+      )
+      if let shortcutImportObserver {
+        NotificationCenter.default.removeObserver(shortcutImportObserver)
+      }
+      shortcutImportObserver = NotificationCenter.default.addObserver(
+        forName: PrivacyCamShortcutImports.ready, object: nil, queue: .main
+      ) { _ in
+        channel.invokeMethod("shortcutReady", arguments: nil)
+      }
+      channel.setMethodCallHandler { call, result in
+        guard call.method == "takePendingShare" else {
+          return result(FlutterMethodNotImplemented)
+        }
+        do {
+          result(try Self.takePendingShare())
+        } catch {
+          result(FlutterError(
+            code: "share_import_failed",
+            message: "PrivacyCam couldn’t read the shared file. Try opening PrivacyCam again.",
+            details: nil
+          ))
+        }
+      }
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(
       forPlugin: "PrivacyCamVideoPlugin"
     ) {
       PrivacyCamVideoPlugin.register(with: registrar)
     }
+  }
+
+  private static func takePendingShare() throws -> [String: Any]? {
+    let fm = FileManager.default
+    guard let group = Bundle.main.object(forInfoDictionaryKey: "AppGroupId") as? String,
+          let container = fm.containerURL(forSecurityApplicationGroupIdentifier: group) else {
+      return nil
+    }
+    for directory in [PrivacyCamShortcutImports.directoryName, "IncomingShares"] {
+      let inbox = container.appendingPathComponent(directory, isDirectory: true)
+      guard fm.fileExists(atPath: inbox.path) else { continue }
+      let pending = try fm.contentsOfDirectory(
+        at: inbox, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+      ).sorted { $0.lastPathComponent < $1.lastPathComponent }
+      guard let request = pending.first else { continue }
+      let files = try fm.contentsOfDirectory(atPath: request.path).sorted()
+      let destination = fm.temporaryDirectory.appendingPathComponent(
+        "privacycam-share-\(request.lastPathComponent)", isDirectory: true
+      )
+      try fm.moveItem(at: request, to: destination)
+      let fromShortcut = directory == PrivacyCamShortcutImports.directoryName
+      let kind = request.lastPathComponent.split(separator: "-").dropFirst().first
+      var share: [String: Any] = [
+        "paths": files.map { destination.appendingPathComponent($0).path },
+        "fromShortcut": fromShortcut,
+      ]
+      if fromShortcut, let kind {
+        share["kind"] = String(kind)
+      } else if files.count == 1, let name = files.first,
+                let type = UTType(filenameExtension: (name as NSString).pathExtension),
+                type.conforms(to: .movie) {
+        share["kind"] = "video"
+      }
+      return share
+    }
+    return nil
   }
 }
 

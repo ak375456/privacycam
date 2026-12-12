@@ -221,9 +221,16 @@ class _ReviewState extends ConsumerState<ReviewScreen> {
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
             child: Column(
               children: [
-                const Text(
-                  'Automatic detection can miss private details. Review the image carefully before sharing.',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                Text(
+                  s.scanWarnings.isEmpty
+                      ? 'Automatic detection can miss private details. Review the image carefully before sharing.'
+                      : '${s.scanWarnings.join(' ')} Use the editor to cover anything the scan missed.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: s.scanWarnings.isEmpty
+                        ? Colors.black54
+                        : const Color(0xFF805400),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Row(

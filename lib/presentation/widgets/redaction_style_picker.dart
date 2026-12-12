@@ -21,7 +21,7 @@ class RedactionStylePicker extends ConsumerWidget {
     this.enabled = true,
   });
 
-  final RedactionStyle value;
+  final RedactionStyle? value;
   final ValueChanged<RedactionStyle> onChanged;
   final bool enabled;
 
@@ -84,7 +84,7 @@ class RedactionStylePicker extends ConsumerWidget {
   }) => switch (style) {
     RedactionStyle.blur => const Icon(Icons.blur_on_outlined, size: 17),
     RedactionStyle.pixelate => const Icon(Icons.grid_4x4_outlined, size: 17),
-    RedactionStyle.blackout => const Icon(Icons.crop_square, size: 17),
+    RedactionStyle.blackout => const Icon(Icons.square, size: 17),
     RedactionStyle.emoji => Text(
       flowerSelected ? '🌸' : '💛',
       style: const TextStyle(fontSize: 15),

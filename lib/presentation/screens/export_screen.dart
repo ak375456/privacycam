@@ -377,42 +377,38 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   }
 
   Future<String> _ensureFullExport() async {
-    final existing = ref.read(sessionProvider)?.exportPath;
-    if (existing != null) return existing;
+    await ref.read(sessionProvider.notifier).export();
+    final path = ref.read(sessionProvider)?.exportPath;
+    if (path == null) throw StateError('The safe copy could not be created.');
+    return path;
+  }
+
+  Future<void> _deliver(Future<void> Function(String path) action) async {
+    if (finalizing) return;
     setState(() => finalizing = true);
     try {
-      await ref.read(sessionProvider.notifier).export();
-      final path = ref.read(sessionProvider)?.exportPath;
-      if (path == null) throw StateError('The safe copy could not be created.');
-      return path;
+      final path = await _ensureFullExport();
+      if (mounted) await action(path);
+    } catch (error) {
+      _showError(error);
     } finally {
       if (mounted) setState(() => finalizing = false);
     }
   }
 
-  Future<void> _save() async {
-    try {
-      final path = await _ensureFullExport();
-      await ref.read(imageIoProvider).saveToGallery(path);
-      if (mounted) {
-        ref.read(sessionProvider.notifier).markActiveSaved();
-        showAdaptiveMessage(context, 'Saved to your photo gallery.');
-      }
-    } catch (error) {
-      _showError(error);
+  Future<void> _save() => _deliver((path) async {
+    await ref.read(imageIoProvider).saveToGallery(path);
+    if (mounted) {
+      ref.read(sessionProvider.notifier).markActiveSaved();
+      showAdaptiveMessage(context, 'Saved to your photo gallery.');
     }
-  }
+  });
 
-  Future<void> _share() async {
-    try {
-      final path = await _ensureFullExport();
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(path)], text: 'Shared from PrivacyCam'),
-      );
-    } catch (error) {
-      _showError(error);
-    }
-  }
+  Future<void> _share() => _deliver((path) async {
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(path)], text: 'Shared from PrivacyCam'),
+    );
+  });
 
   void _showError(Object error) {
     if (!mounted) return;

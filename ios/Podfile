@@ -25,11 +25,7 @@ target 'Runner' do
   use_frameworks! :linkage => :static
   use_modular_headers!
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
-
-  target 'Share Extension' do
-    inherit! :search_paths
-    pod 'share_handler_ios_models', :path => '.symlinks/plugins/share_handler_ios/ios/Models'
-  end
+  pod 'share_handler_ios_models', :path => '.symlinks/plugins/share_handler_ios/ios/Models'
 end
 
 post_install do |installer|

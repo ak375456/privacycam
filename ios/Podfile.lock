@@ -116,7 +116,7 @@ PODS:
     - onnxruntime-objc/Core (= 1.28.0)
   - onnxruntime-objc/Core (1.28.0):
     - onnxruntime-c (= 1.28.0)
-  - pdfium_flutter (0.1.5):
+  - pdfium_flutter (0.4.1):
     - Flutter
     - FlutterMacOS
   - permission_handler_apple (9.4.8):
@@ -242,7 +242,7 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   camera_avfoundation: 968a9a5323c79a99c166ad9d7866bfd2047b5a9b
   file_selector_ios: ec57ec07954363dd730b642e765e58f199bb621a
-  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   flutter_image_compress_common: 1697a328fd72bfb335507c6bca1a65fa5ad87df1
   flutter_onnxruntime: b61893016b18194536ecdac1412db15e65127319
   flutter_secure_storage_darwin: acdb3f316ed05a3e68f856e0353b133eec373a23
@@ -269,7 +269,7 @@ SPEC CHECKSUMS:
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   onnxruntime-c: 1cf87aaca94f53ab33bb9729104ec0a5b88291e9
   onnxruntime-objc: f98b9629e1f78020afc354e33a5afd947654c76d
-  pdfium_flutter: e5a6e881af0b182d5b0465ebad23a8a20caa28d4
+  pdfium_flutter: 40fe1ba3e38784900c4e1dfc5b2bb391beb7b1e6
   permission_handler_apple: 92d754bbaa7361d436db2d6c3c1c2a0fdcec462e
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
   saver_gallery: c5ace923bbca25bcb925ad9be8847f9dfdd2f36b
@@ -277,11 +277,11 @@ SPEC CHECKSUMS:
   SDWebImageWebPCoder: 0e06e365080397465cc73a7a9b472d8a3bd0f377
   share_handler_ios: e2244e990f826b2c8eaa291ac3831569438ba0fb
   share_handler_ios_models: fc638c9b4330dc7f082586c92aee9dfa0b87b871
-  share_plus: 50da8cb520a8f0f65671c6c6a99b3617ed10a58a
+  share_plus: eccd7beb7cea61271aeed1800e8ccb2b952c0c7f
   shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
   video_player_avfoundation: 3453f792138786248960ca029747fcd9f318ef52
 
-PODFILE CHECKSUM: 9ddfdf3ca604cfa5c66dbe8092b1951735d1e986
+PODFILE CHECKSUM: 5126b6308f939f54aa9e3fa15fefb66388f2f190
 
 COCOAPODS: 1.16.2

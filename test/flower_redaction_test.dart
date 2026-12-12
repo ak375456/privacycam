@@ -48,6 +48,48 @@ void main() {
     }
   });
 
+  test('exported blackout stays opaque under an overlapping blur', () async {
+    final directory = await Directory.systemTemp.createTemp('privacycam_mask_');
+    addTearDown(() => directory.delete(recursive: true));
+    final source = File('${directory.path}/source.png');
+    final raster = img.Image(width: 64, height: 64);
+    img.fill(raster, color: img.ColorRgb8(255, 180, 90));
+    await source.writeAsBytes(img.encodePng(raster));
+
+    final result = await ExportService().export(
+      ImageSession(
+        sourcePath: source.path,
+        width: 64,
+        height: 64,
+        items: const [
+          RedactionItem(
+            id: 'cover',
+            category: RedactionCategory.manual,
+            bounds: Rect.fromLTWH(26, 26, 10, 10),
+            selected: true,
+            style: RedactionStyle.blackout,
+            source: RedactionSource.manual,
+          ),
+          RedactionItem(
+            id: 'blur',
+            category: RedactionCategory.face,
+            bounds: Rect.fromLTWH(8, 8, 48, 48),
+            selected: true,
+            style: RedactionStyle.blur,
+            source: RedactionSource.automatic,
+          ),
+        ],
+      ),
+      const ExportSettings(blurStrength: 24, pixelSize: 20, format: 'png'),
+    );
+    final output = File(result.exportPath!);
+    addTearDown(output.delete);
+    final redacted = img.decodePng(await output.readAsBytes())!;
+    final coveredPixel = redacted.getPixel(30, 30);
+    expect([coveredPixel.r, coveredPixel.g, coveredPixel.b], [0, 0, 0]);
+    expect(redacted.getPixel(4, 4).r, 255);
+  });
+
   testWidgets('emoji and flower sticker previews are available', (
     tester,
   ) async {

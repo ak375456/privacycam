@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -36,6 +37,7 @@ final routerProvider = Provider<GoRouter>(
         builder: (_, state) {
           final extra = state.extra;
           return ScanningScreen(
+            key: ValueKey(extra),
             request: switch (extra) {
               BatchScanRequest request => request,
               String path => BatchScanRequest(paths: [path]),
@@ -51,15 +53,20 @@ final routerProvider = Provider<GoRouter>(
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(
         path: '/pdf/scan',
-        builder: (_, state) => PdfScanningScreen(path: state.extra! as String),
+        builder: (_, state) => PdfScanningScreen(
+          key: ValueKey(state.extra),
+          path: state.extra! as String,
+        ),
       ),
       GoRoute(path: '/pdf/review', builder: (_, _) => const PdfReviewScreen()),
       GoRoute(path: '/pdf/editor', builder: (_, _) => const PdfEditorScreen()),
       GoRoute(path: '/pdf/export', builder: (_, _) => const PdfExportScreen()),
       GoRoute(
         path: '/video/scan',
-        builder: (_, state) =>
-            VideoScanningScreen(path: state.extra as String?),
+        builder: (_, state) => VideoScanningScreen(
+          key: ValueKey(state.extra),
+          path: state.extra as String?,
+        ),
       ),
       GoRoute(
         path: '/video/trim',

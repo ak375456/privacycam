@@ -224,8 +224,10 @@ class ImageSession {
     required this.height,
     this.items = const [],
     this.strokes = const [],
+    this.scanWarnings = const [],
     this.previewPath,
     this.exportPath,
+    this.exportFilenameKey,
     this.metadataRemoved = false,
   });
   final String sourcePath;
@@ -233,15 +235,28 @@ class ImageSession {
   final int height;
   final List<RedactionItem> items;
   final List<BrushStroke> strokes;
+  final List<String> scanWarnings;
   final String? previewPath;
   final String? exportPath;
+  final String? exportFilenameKey;
   final bool metadataRemoved;
+
+  RedactionStyle? get uniformMaskStyle {
+    final styles = {
+      for (final item in items)
+        if (item.selected) item.style,
+      for (final stroke in strokes) stroke.style,
+    };
+    return styles.length == 1 ? styles.single : null;
+  }
 
   ImageSession copyWith({
     List<RedactionItem>? items,
     List<BrushStroke>? strokes,
+    List<String>? scanWarnings,
     String? previewPath,
     String? exportPath,
+    String? exportFilenameKey,
     bool? metadataRemoved,
     bool clearPreview = false,
     bool clearExport = false,
@@ -251,8 +266,12 @@ class ImageSession {
     height: height,
     items: items ?? this.items,
     strokes: strokes ?? this.strokes,
+    scanWarnings: scanWarnings ?? this.scanWarnings,
     previewPath: clearPreview ? null : previewPath ?? this.previewPath,
     exportPath: clearExport ? null : exportPath ?? this.exportPath,
+    exportFilenameKey: clearExport
+        ? null
+        : exportFilenameKey ?? this.exportFilenameKey,
     metadataRemoved: metadataRemoved ?? this.metadataRemoved,
   );
 
@@ -262,8 +281,10 @@ class ImageSession {
     'height': height,
     'items': [for (final item in items) item.toJson()],
     'strokes': [for (final stroke in strokes) stroke.toJson()],
+    'scanWarnings': scanWarnings,
     'previewPath': previewPath,
     'exportPath': exportPath,
+    'exportFilenameKey': exportFilenameKey,
     'metadataRemoved': metadataRemoved,
   };
 
@@ -284,7 +305,11 @@ class ImageSession {
         ),
     ],
     previewPath: json['previewPath'] as String?,
+    scanWarnings: (json['scanWarnings'] as List? ?? const [])
+        .whereType<String>()
+        .toList(),
     exportPath: json['exportPath'] as String?,
+    exportFilenameKey: json['exportFilenameKey'] as String?,
     metadataRemoved: json['metadataRemoved'] as bool? ?? false,
   );
 }

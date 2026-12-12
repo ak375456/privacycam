@@ -33,7 +33,8 @@ class _VideoScanningScreenState extends ConsumerState<VideoScanningScreen> {
   Future<void> _start() async {
     try {
       final path = widget.path;
-      if (path != null) {
+      if (path != null &&
+          ref.read(videoEditorProvider).session?.sourcePath != path) {
         await ref.read(videoEditorProvider.notifier).importPath(path);
       }
       if (!mounted) return;

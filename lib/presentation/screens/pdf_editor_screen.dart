@@ -118,14 +118,20 @@ class _PdfEditorScreenState extends ConsumerState<PdfEditorScreen> {
                             fit: BoxFit.fill,
                           ),
                         ),
-                        for (final item in image.items.where(
-                          (item) => item.selected,
-                        ))
-                          _area(geometry, item),
+                        for (final blackout in [false, true]) ...[
+                          for (final item in image.items)
+                            if (item.selected &&
+                                (item.style == RedactionStyle.blackout) ==
+                                    blackout)
+                              _area(geometry, item),
+                          for (final savedStroke in image.strokes)
+                            if ((savedStroke.style ==
+                                    RedactionStyle.blackout) ==
+                                blackout)
+                              _strokeOverlay(geometry, savedStroke),
+                        ],
                         if (draftBounds != null)
                           _draftArea(geometry, draftBounds!),
-                        for (final savedStroke in image.strokes)
-                          _strokeOverlay(geometry, savedStroke),
                         if (stroke.isNotEmpty)
                           _strokeOverlay(
                             geometry,
@@ -221,7 +227,7 @@ class _PdfEditorScreenState extends ConsumerState<PdfEditorScreen> {
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                 child: Column(
                   children: [
-                    _styleControl(),
+                    _styleControl(image),
                     const SizedBox(height: 8),
                     _toolControl(),
                     if (tool == EditorTool.brush) ...[
@@ -286,8 +292,8 @@ class _PdfEditorScreenState extends ConsumerState<PdfEditorScreen> {
     );
   }
 
-  Widget _styleControl() => RedactionStylePicker(
-    value: style,
+  Widget _styleControl(ImageSession image) => RedactionStylePicker(
+    value: tool == EditorTool.select ? image.uniformMaskStyle : style,
     onChanged: (value) {
       setState(() => style = value);
       ref.read(pdfSessionProvider.notifier).setAllStyle(value);
@@ -704,9 +710,7 @@ class _PdfEditorScreenState extends ConsumerState<PdfEditorScreen> {
                     RedactionStyle.pixelate => Colors.blueGrey.withValues(
                       alpha: .72,
                     ),
-                    RedactionStyle.blackout => Colors.black.withValues(
-                      alpha: .88,
-                    ),
+                    RedactionStyle.blackout => Colors.black,
                     RedactionStyle.emoji => Colors.transparent,
                     RedactionStyle.flowers => Colors.transparent,
                   },
